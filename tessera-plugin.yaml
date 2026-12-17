@@ -1,0 +1,101 @@
+# AEMET for Tessera: Spain's official weather warnings (avisos) and the rain of the coming hours, from Home Assistant.
+# Every field is explained in docs/MANIFEST.md of github.com/MaxGramser/tessera-plugins.
+id: aemet
+version: 0.1.0
+# 0.9: Tone::GOOD and ui::set_fill; 0.10: ui::text and tap_point(); 0.14: a screensaver step of its own;
+# 0.27: twelve fields of an entity (three warnings).
+api: "0.27"
+icon: weather-partly-cloudy
+maintainer: elalemanyo
+license: MIT
+stage: beta
+topics: [weather]
+requires:
+  esphome: 2026.6.2
+boards: any
+flash_kb: 22
+
+permissions:
+  # The rain tile asks Home Assistant for the hourly forecast of the weather entity it shows.
+  ha_commands: ["call_service:weather.get_forecasts"]
+
+answers:
+  # Only what the chart draws: the rain and its chance per hour, and when the first hour starts.
+  - command: call_service:weather.get_forecasts
+    fields:
+      rain: { path: "[*].forecast[*].precipitation", as: numbers }
+      chance: { path: "[*].forecast[*].precipitation_probability", as: numbers }
+      start: { path: "[*].forecast[0].datetime", as: epoch }
+
+tiles:
+  # The warnings in force for a place: AEMET's own levels and phenomena. It reads a warnings sensor (a list under
+  # `warnings`, as the README's sensor makes it) or Home Assistant's MeteoAlarm binary sensor (one warning).
+  - id: warnings
+    name: tile_warnings
+    icon: alert-circle
+    sizes: { min: 1x1, max: 4x3, full: true }
+    # A tint, a circle, an icon, two lines, and from two rows a list of three warnings (five parts each).
+    memory: 2200
+    domains: [sensor, binary_sensor]
+    attributes: [summary, zone, description, onset, expires, awareness_level, awareness_type, event]
+    fields:
+      w1_level: "warnings[0].level"
+      w1_kind: "warnings[0].phenomenon"
+      w1_from: { path: "warnings[0].onset", as: epoch }
+      w1_to: { path: "warnings[0].expires", as: epoch }
+      w2_level: "warnings[1].level"
+      w2_kind: "warnings[1].phenomenon"
+      w2_from: { path: "warnings[1].onset", as: epoch }
+      w2_to: { path: "warnings[1].expires", as: epoch }
+      w3_level: "warnings[2].level"
+      w3_kind: "warnings[2].phenomenon"
+      w3_from: { path: "warnings[2].onset", as: epoch }
+      w3_to: { path: "warnings[2].expires", as: epoch }
+    example: tile_warnings_example
+    preview: { title: "{name}", value: "{state}" }
+
+  # The rain of the coming hours from a weather entity's hourly forecast (AEMET's, or any other).
+  - id: rain
+    name: tile_rain
+    icon: weather-rainy
+    sizes: { min: 2x1, max: 4x3, full: true }
+    # Up to 24 bars and as many shades for the chance behind them, a circle, an icon and five labels.
+    memory: 4600
+    domains: [weather]
+    example: tile_rain_example
+    options:
+      - id: hours
+        kind: choice
+        default: "12"
+        label: hours
+        hint: hours_hint
+        choices:
+          - { value: "6", label: hours_6 }
+          - { value: "12", label: hours_12 }
+          - { value: "24", label: hours_24 }
+
+cards:
+  # A tap on the warnings tile: every warning with its time and the words of the strongest, over the whole width.
+  - { id: warnings, name: card_warnings, wide: true }
+
+savers:
+  # A step of the screensaver that shows only while a warning is in force: the warning large, in its level's colour.
+  - id: warning
+    name: saver_warning
+    icon: alert-circle
+    step: own
+    memory: 1200
+    example: saver_warning_example
+    domains: [sensor, binary_sensor]
+    attributes: [summary, zone, description, onset, expires, awareness_level, awareness_type, event]
+    fields:
+      w1_level: "warnings[0].level"
+      w1_kind: "warnings[0].phenomenon"
+      w1_from: { path: "warnings[0].onset", as: epoch }
+      w1_to: { path: "warnings[0].expires", as: epoch }
+      w2_level: "warnings[1].level"
+      w2_kind: "warnings[1].phenomenon"
+      w2_from: { path: "warnings[1].onset", as: epoch }
+      w2_to: { path: "warnings[1].expires", as: epoch }
+    # The sensor of the README says the strongest level; MeteoAlarm is on while it warns.
+    when: { state: [yellow, orange, red, "on"] }

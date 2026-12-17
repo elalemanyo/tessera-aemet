@@ -1,0 +1,77 @@
+# What tools/preview.py shows (docs/PREVIEW.md of the plugins repository): real shapes of what Home Assistant sends.
+tiles:
+  - tile: warnings
+    name: Avisos
+    entity: sensor.aemet_warnings
+    sizes: [2x1, 2x2, full]
+  - tile: rain
+    name: Lluvia
+    entity: weather.aemet
+    options: { hours: "12" }
+    sizes: [2x1, 4x2]
+  - tile: warnings
+    name: Sin avisos
+    entity: sensor.aemet_calm
+    sizes: [1x1, 2x1]
+  - tile: rain
+    name: 24 horas
+    entity: weather.aemet
+    options: { hours: "24" }
+    sizes: [full]
+
+states:
+  sensor.aemet_warnings:
+    state: orange
+    attributes:
+      friendly_name: Avisos AEMET
+      zone: Litoral de Málaga
+      description: Viento del oeste fuerza 7, olas de 3 a 4 metros.
+      warnings:
+        - { level: orange, phenomenon: CO, onset: "{now-2h}", expires: "{now+6h}" }
+        - { level: yellow, phenomenon: VI, onset: "{now+1d}", expires: "{now+1d+12h}" }
+        - { level: yellow, phenomenon: PR, onset: "{now+1d+3h}", expires: "{now+1d+9h}" }
+  sensor.aemet_calm:
+    state: none
+    attributes: { friendly_name: Avisos AEMET, warnings: [] }
+  weather.aemet:
+    state: rainy
+    attributes: { friendly_name: AEMET }
+
+commands:
+  "call_service:weather.get_forecasts":
+    weather.aemet:
+      forecast:
+        - { datetime: "{now}", precipitation: 0, precipitation_probability: 10 }
+        - { datetime: "{now+1h}", precipitation: 0, precipitation_probability: 20 }
+        - { datetime: "{now+2h}", precipitation: 0, precipitation_probability: 35 }
+        - { datetime: "{now+3h}", precipitation: 0.4, precipitation_probability: 60 }
+        - { datetime: "{now+4h}", precipitation: 1.8, precipitation_probability: 85 }
+        - { datetime: "{now+5h}", precipitation: 4.2, precipitation_probability: 90 }
+        - { datetime: "{now+6h}", precipitation: 11, precipitation_probability: 95 }
+        - { datetime: "{now+7h}", precipitation: 3.1, precipitation_probability: 80 }
+        - { datetime: "{now+8h}", precipitation: 0.8, precipitation_probability: 55 }
+        - { datetime: "{now+9h}", precipitation: 0.2, precipitation_probability: 40 }
+        - { datetime: "{now+10h}", precipitation: 0, precipitation_probability: 25 }
+        - { datetime: "{now+11h}", precipitation: 0, precipitation_probability: 15 }
+        - { datetime: "{now+12h}", precipitation: 0, precipitation_probability: 10 }
+        - { datetime: "{now+13h}", precipitation: 0, precipitation_probability: 10 }
+        - { datetime: "{now+14h}", precipitation: 0, precipitation_probability: 5 }
+        - { datetime: "{now+15h}", precipitation: 0, precipitation_probability: 5 }
+        - { datetime: "{now+16h}", precipitation: 0, precipitation_probability: 10 }
+        - { datetime: "{now+17h}", precipitation: 0.3, precipitation_probability: 45 }
+        - { datetime: "{now+18h}", precipitation: 1.2, precipitation_probability: 70 }
+        - { datetime: "{now+19h}", precipitation: 0.6, precipitation_probability: 60 }
+        - { datetime: "{now+20h}", precipitation: 0, precipitation_probability: 30 }
+        - { datetime: "{now+21h}", precipitation: 0, precipitation_probability: 20 }
+        - { datetime: "{now+22h}", precipitation: 0, precipitation_probability: 10 }
+        - { datetime: "{now+23h}", precipitation: 0, precipitation_probability: 5 }
+
+cards:
+  - { card: warnings, entity: sensor.aemet_warnings }
+
+savers:
+  - saver: warning
+    name: Aviso naranja
+    entity: sensor.aemet_warnings
+
+time_zone: Europe/Madrid
