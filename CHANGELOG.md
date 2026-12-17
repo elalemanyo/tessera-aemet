@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.3
+- The warning as a sign: a solid circle in the level's colour with the triangle in a dark or light ink that reads on it, on the tile and in standby. A solid green shield while there is none.
+
 ## 0.1.2
 - The warnings tile colours its whole card in the warning's level (yellow, orange, red), with the card's rounded corners.
 - A warning triangle on the tile and the screensaver, and for coastal warnings instead of a drop.

@@ -98,6 +98,29 @@ static void paint_level(lv_obj_t *obj, int level, bool fill, theme::Role normal)
   }
 }
 
+static float contrast(lv_color_t a, lv_color_t b) {
+  const float x = luminance(a), y = luminance(b);
+  return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f);
+}
+
+// A sign: a solid circle in a tone's colour, and its icon in whichever of the screen's inks reads best on it (the
+// instrument's dark ink on amber, as a road sign; the light ink on red). Every colour a theme role, in both looks.
+static void paint_sign(lv_obj_t *circle, lv_obj_t *icon, uint32_t codepoint, Tone tone, theme::Role role) {
+  ui::set_fill(circle, tone, role);
+  set_bg_opa(circle, LV_OPA_COVER);
+  ui::set_text(icon, ui::icon(codepoint));
+  const lv_color_t fill = ui::tone_color(tone, role);
+  theme::Role best = theme::INK;
+  for (theme::Role ink : {theme::INSTRUMENT, theme::ON_ACCENT, theme::INK})
+    if (contrast(ui::color(ink), fill) > contrast(ui::color(best), fill)) best = ink;
+  ui::set_color(icon, best);
+}
+
+static void paint_warning_sign(lv_obj_t *circle, lv_obj_t *icon, int level) {
+  paint_sign(circle, icon, ICON_WARNING, level >= 2 ? (level >= 3 ? Tone::ALERT : Tone::BUSY) : Tone::NORMAL,
+             level >= 2 ? theme::TRACK : theme::MARK_AMBER);
+}
+
 // ---- Reading the values -------------------------------------------------------------------------------------------
 
 static bool known(const char *s) {
@@ -360,11 +383,14 @@ class WarningList {
 
 // Without a warning: a green shield, as all is well; a grey one while no sensor is chosen.
 static void paint_quiet(lv_obj_t *circle, lv_obj_t *icon, bool chosen) {
-  ui::set_fill(circle, chosen ? Tone::GOOD : Tone::NORMAL, theme::TRACK);
-  set_bg_opa(circle, chosen ? LV_OPA_30 : LV_OPA_60);
+  if (chosen) {
+    paint_sign(circle, icon, ICON_SHIELD, Tone::GOOD, theme::TRACK);
+    return;
+  }
+  ui::set_fill(circle, Tone::NORMAL, theme::TRACK);
+  set_bg_opa(circle, LV_OPA_60);
   ui::set_text(icon, ui::icon(ICON_SHIELD));
-  if (chosen && reads_on_card(ui::tone_color(Tone::GOOD, theme::INK))) ui::set_tone(icon, Tone::GOOD, theme::INK);
-  else ui::set_color(icon, chosen ? theme::INK : theme::MUTED);
+  ui::set_color(icon, theme::MUTED);
 }
 
 // ---- The warnings tile --------------------------------------------------------------------------------------------
@@ -432,13 +458,8 @@ class WarningsTile : public tessera::Tile {
       return;
     }
     show(circle_, true);
-    // A soft circle mixed from the coloured card and the ink, the warning triangle in ink: it reads on every card.
-    const lv_color_t soft = lv_color_mix(ui::color(theme::INK), ui::card_color(), 26);
-    const lv_color_t was = lv_obj_get_style_bg_color(circle_, LV_PART_MAIN);
-    if (was.red != soft.red || was.green != soft.green || was.blue != soft.blue) lv_obj_set_style_bg_color(circle_, soft, 0);
-    set_bg_opa(circle_, LV_OPA_COVER);
-    ui::set_text(icon_, ui::icon(ICON_WARNING));
-    ui::set_color(icon_, theme::INK);
+    // A warning sign: the solid circle in the level's colour, the triangle in the ink that reads on it.
+    paint_warning_sign(circle_, icon_, w.level);
     ui::set_text(title_, plugin_->text(kind_key(w.kind)));
     ui::set_color(title_, theme::INK);
     std::string sub = level_and_span(plugin_, w, now);
@@ -597,10 +618,7 @@ class WarningSaver : public tessera::Saver {
       return;
     }
     const Warning &w = ws.list[0];
-    paint_level(circle_, w.level, true, theme::TRACK);
-    set_bg_opa(circle_, LV_OPA_40);
-    ui::set_text(icon_, ui::icon(ICON_WARNING));
-    paint_level(icon_, w.level, false, theme::INK);
+    paint_warning_sign(circle_, icon_, w.level);
     ui::set_text(title_, plugin_->text(kind_key(w.kind)));
     paint_level(title_, w.level, false, theme::INK);
     std::string when = level_and_span(plugin_, w, now);
