@@ -4,7 +4,7 @@ Spain's official weather warnings (avisos) from AEMET in their colours, and the 
 Tessera screen. Everything comes from Home Assistant: the plugin reaches no web service itself.
 
 - **Weather warnings** tile: the strongest warning in force or to come, with its phenomenon (wind, coastal, rain,
-  storms, heat, ...), its level (yellow, orange, red) and until when, the tile tinted in the level's colour. From two
+  storms, heat, ...), its level (yellow, orange, red) and until when, the whole tile in the level's colour. From two
   rows high it lists up to three warnings with the words of the strongest. A green shield while there is none. A tap
   opens a card with every warning.
 - **Rain, coming hours** tile: when the rain starts ("Rain from 15:00"), the highest chance, and a bar per hour for the

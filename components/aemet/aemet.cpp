@@ -22,6 +22,7 @@ static constexpr int WET_CHANCE = 50;          // and so is one with this chance
 static constexpr int MAX_BARS = 24;
 
 static constexpr uint32_t ICON_SHIELD = 0xF0498;
+static constexpr uint32_t ICON_WARNING = 0xF002A;  // alert-outline, a warning triangle
 static constexpr uint32_t ICON_RAINY = 0xF0597;
 static constexpr uint32_t ICON_POURING = 0xF0596;
 static constexpr uint32_t ICON_CLOUDY = 0xF0595;  // weather-partly-cloudy
@@ -74,7 +75,7 @@ static float luminance(lv_color_t c) {
   return 0.2126f * channel(c.red) + 0.7152f * channel(c.green) + 0.0722f * channel(c.blue);
 }
 static bool reads_on_card(lv_color_t c) {
-  const float a = luminance(c), b = luminance(ui::color(theme::CARD));
+  const float a = luminance(c), b = luminance(ui::card_color());
   return (std::max(a, b) + 0.05f) / (std::min(a, b) + 0.05f) >= 3.0f;
 }
 
@@ -173,7 +174,7 @@ static const char *kind_key(Kind k) {
 static uint32_t kind_icon(Kind k) {
   switch (k) {
     case Kind::WIND: return 0xF059D;       // weather-windy
-    case Kind::COASTAL: return 0xF058C;    // water
+    case Kind::COASTAL: return ICON_WARNING;  // the set has no waves
     case Kind::RAIN: return ICON_POURING;  // weather-pouring
     case Kind::STORM: return 0xF0593;      // weather-lightning
     case Kind::SNOW: return 0xF0598;       // weather-snowy
@@ -181,10 +182,10 @@ static uint32_t kind_icon(Kind k) {
     case Kind::COLD: return 0xF0717;       // snowflake
     case Kind::FOG: return 0xF0591;        // weather-fog
     case Kind::DUST: return 0xF0591;       // weather-fog
-    case Kind::RISSAGA: return 0xF058C;    // water
+    case Kind::RISSAGA: return ICON_WARNING;
     case Kind::FIRE: return 0xF0238;       // fire
     case Kind::FLOOD: return 0xF1502;      // water-alert
-    default: return 0xF002A;               // alert-outline (a warning triangle)
+    default: return ICON_WARNING;
   }
 }
 
@@ -369,7 +370,7 @@ static void paint_quiet(lv_obj_t *circle, lv_obj_t *icon, bool chosen) {
 // ---- The warnings tile --------------------------------------------------------------------------------------------
 
 // One row high: the strongest warning, its icon in a circle of its level's colour, its phenomenon, its level and until
-// when, and how many more; the tile tinted in the level's colour. Two rows or more: every warning with the words of the
+// when, and how many more; the whole card in the level's colour. Two rows or more: every warning with the words of the
 // strongest. Without a warning a green shield and "No warnings". A tap opens the card.
 class WarningsTile : public tessera::Tile {
  public:
@@ -382,17 +383,6 @@ class WarningsTile : public tessera::Tile {
     snprintf(name_, sizeof name_, "%s", c.name && *c.name ? c.name : plugin_->text("warnings"));
     snprintf(entity_, sizeof entity_, "%s", c.entity ? c.entity : "");
     big_ = c.rows >= 2;
-
-    // The tint covers the whole tile, its padding too, with the tile's own corners; floating, so it never scrolls.
-    const int pl = lv_obj_get_style_pad_left(c.parent, LV_PART_MAIN), pt = lv_obj_get_style_pad_top(c.parent, LV_PART_MAIN);
-    const int pr = lv_obj_get_style_pad_right(c.parent, LV_PART_MAIN);
-    const int pb = lv_obj_get_style_pad_bottom(c.parent, LV_PART_MAIN);
-    tint_ = ui::block(c.parent, theme::CARD);
-    lv_obj_add_flag(tint_, LV_OBJ_FLAG_FLOATING);
-    lv_obj_remove_flag(tint_, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_radius(tint_, lv_obj_get_style_radius(c.parent, LV_PART_MAIN), 0);
-    place(tint_, -pl, -pt, width_ + pl + pr, height_ + pt + pb);
-    lv_obj_set_style_bg_opa(tint_, LV_OPA_TRANSP, 0);
 
     title_h_ = ui::line_height(Font::TITLE);
     body_h_ = ui::line_height(Font::BODY);
@@ -420,7 +410,7 @@ class WarningsTile : public tessera::Tile {
     ws.drop_ended(now);
     if (ws.count == 0) {
       if (big_) list_.paint(plugin_, ws, 0, 0, width_, height_, now);
-      set_bg_opa(tint_, LV_OPA_TRANSP);
+      ui::set_card_color(tessera::CardColor::NONE);
       show(circle_, true);
       paint_quiet(circle_, icon_, ws.chosen);
       ui::set_text(title_, name_);
@@ -430,8 +420,9 @@ class WarningsTile : public tessera::Tile {
       return;
     }
     const Warning &w = ws.list[0];
-    paint_level(tint_, w.level, true, theme::CARD);
-    set_bg_opa(tint_, LV_OPA_10);
+    // The whole card in the level's colour, with the card's own corners, in both looks.
+    ui::set_card_color(w.level >= 3 ? tessera::CardColor::RED : w.level == 2 ? tessera::CardColor::ORANGE
+                                                                             : tessera::CardColor::YELLOW);
     if (big_) {
       // The list takes the whole tile; the head of the quiet state stays empty.
       show(circle_, false);
@@ -441,10 +432,13 @@ class WarningsTile : public tessera::Tile {
       return;
     }
     show(circle_, true);
-    paint_level(circle_, w.level, true, theme::TRACK);
-    set_bg_opa(circle_, LV_OPA_30);
-    ui::set_text(icon_, ui::icon(kind_icon(w.kind)));
-    paint_level(icon_, w.level, false, theme::INK);
+    // A soft circle mixed from the coloured card and the ink, the warning triangle in ink: it reads on every card.
+    const lv_color_t soft = lv_color_mix(ui::color(theme::INK), ui::card_color(), 26);
+    const lv_color_t was = lv_obj_get_style_bg_color(circle_, LV_PART_MAIN);
+    if (was.red != soft.red || was.green != soft.green || was.blue != soft.blue) lv_obj_set_style_bg_color(circle_, soft, 0);
+    set_bg_opa(circle_, LV_OPA_COVER);
+    ui::set_text(icon_, ui::icon(ICON_WARNING));
+    ui::set_color(icon_, theme::INK);
     ui::set_text(title_, plugin_->text(kind_key(w.kind)));
     ui::set_color(title_, theme::INK);
     std::string sub = level_and_span(plugin_, w, now);
@@ -483,7 +477,7 @@ class WarningsTile : public tessera::Tile {
   char name_[48]{}, entity_[64]{};
   int width_ = 0, height_ = 0, tile_ = -1, dia_ = 0, title_h_ = 0, body_h_ = 0;
   bool big_ = false;
-  lv_obj_t *tint_{}, *circle_{}, *icon_{}, *title_{}, *sub_{};
+  lv_obj_t *circle_{}, *icon_{}, *title_{}, *sub_{};
   WarningList list_;
 };
 
@@ -605,7 +599,7 @@ class WarningSaver : public tessera::Saver {
     const Warning &w = ws.list[0];
     paint_level(circle_, w.level, true, theme::TRACK);
     set_bg_opa(circle_, LV_OPA_40);
-    ui::set_text(icon_, ui::icon(kind_icon(w.kind)));
+    ui::set_text(icon_, ui::icon(ICON_WARNING));
     paint_level(icon_, w.level, false, theme::INK);
     ui::set_text(title_, plugin_->text(kind_key(w.kind)));
     paint_level(title_, w.level, false, theme::INK);

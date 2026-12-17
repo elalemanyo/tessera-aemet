@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+- The warnings tile colours its whole card in the warning's level (yellow, orange, red), with the card's rounded corners.
+- A warning triangle on the tile and the screensaver, and for coastal warnings instead of a drop.
+
 ## 0.1.1
 - A warning icon (a cloud with a warning sign) for the plugin, and a warning triangle for a warning of another kind.
 
