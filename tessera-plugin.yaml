@@ -1,7 +1,7 @@
 # AEMET for Tessera: Spain's official weather warnings (avisos) and the rain of the coming hours, from Home Assistant.
 # Every field is explained in docs/MANIFEST.md of github.com/MaxGramser/tessera-plugins.
 id: aemet
-version: 0.1.0
+version: 0.1.1
 # 0.9: Tone::GOOD and ui::set_fill; 0.10: ui::text and tap_point(); 0.14: a screensaver step of its own;
 # 0.27: twelve fields of an entity (three warnings).
 api: "0.27"

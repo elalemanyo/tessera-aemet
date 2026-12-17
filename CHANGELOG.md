@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.1
+- A warning icon (a cloud with a warning sign) for the plugin, and a warning triangle for a warning of another kind.
+
 ## 0.1.0
 - First version: a tile of AEMET's weather warnings (avisos) in their colours, with a card of every warning.
 - A tile of the rain of the coming hours, from the hourly forecast of a weather entity.

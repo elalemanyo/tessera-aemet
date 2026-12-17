@@ -184,7 +184,7 @@ static uint32_t kind_icon(Kind k) {
     case Kind::RISSAGA: return 0xF058C;    // water
     case Kind::FIRE: return 0xF0238;       // fire
     case Kind::FLOOD: return 0xF1502;      // water-alert
-    default: return 0xF0028;               // alert-circle
+    default: return 0xF002A;               // alert-outline (a warning triangle)
   }
 }
 
