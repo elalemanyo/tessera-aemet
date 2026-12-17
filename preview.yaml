@@ -10,6 +10,10 @@ tiles:
     options: { hours: "12" }
     sizes: [2x1, 2x2]
   - tile: warnings
+    name: Amarillo
+    entity: sensor.aemet_yellow
+    sizes: [2x1]
+  - tile: warnings
     name: Sin avisos
     entity: sensor.aemet_calm
     sizes: [1x1, 2x1]
@@ -30,6 +34,14 @@ states:
         - { level: orange, phenomenon: CO, onset: "{now-2h}", expires: "{now+6h}" }
         - { level: yellow, phenomenon: VI, onset: "{now+24h}", expires: "{now+36h}" }
         - { level: red, phenomenon: PR, onset: "{now+27h}", expires: "{now+33h}" }
+  sensor.aemet_yellow:
+    state: yellow
+    attributes:
+      friendly_name: Avisos AEMET
+      zone: Litoral de Málaga
+      description: Viento del oeste fuerza 7, olas de 3 a 4 metros.
+      warnings:
+        - { level: yellow, phenomenon: CO, onset: "{now-1h}", expires: "{now+5h}" }
   sensor.aemet_calm:
     state: none
     attributes: { friendly_name: Avisos AEMET, warnings: [] }

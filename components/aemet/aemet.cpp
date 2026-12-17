@@ -74,9 +74,27 @@ static float luminance(lv_color_t c) {
   };
   return 0.2126f * channel(c.red) + 0.7152f * channel(c.green) + 0.0722f * channel(c.blue);
 }
-static bool reads_on_card(lv_color_t c) {
-  const float a = luminance(c), b = luminance(ui::card_color());
-  return (std::max(a, b) + 0.05f) / (std::min(a, b) + 0.05f) >= 3.0f;
+static float contrast(lv_color_t a, lv_color_t b) {
+  const float x = luminance(a), y = luminance(b);
+  return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f);
+}
+
+// A colour as deep as it must be to read on the card under it: the colour itself where it reads, else mixed with the
+// screen's ink step by step (a deep amber on the light look's pastel yellow, the bright colour on the dark look's).
+// `on_page`: what lies under it is the page, as on a card (which lies on the page's ground), not a tile's card.
+static lv_color_t readable(lv_color_t c, bool on_page = false) {
+  const lv_color_t ink = ui::color(theme::INK), ground = on_page ? ui::color(theme::PAGE) : ui::card_color();
+  for (int mix = 0; mix <= 255; mix += 15) {
+    const lv_color_t m = lv_color_mix(ink, c, mix);
+    if (contrast(m, ground) >= 3.0f) return m;
+  }
+  return ink;
+}
+
+// A text colour, written only when it differs.
+static void set_text_color(lv_obj_t *obj, lv_color_t c) {
+  const lv_color_t was = lv_obj_get_style_text_color(obj, LV_PART_MAIN);
+  if (was.red != c.red || was.green != c.green || was.blue != c.blue) lv_obj_set_style_text_color(obj, c, 0);
 }
 
 // The colour of a level, as AEMET draws it, in both looks: 1 yellow, 2 orange, 3 red (alert). Home Assistant's busy
@@ -92,22 +110,17 @@ static void level_colour(int level, theme::Role normal, Tone &tone, theme::Role 
   }
 }
 
-static void paint_level(lv_obj_t *obj, int level, bool fill, theme::Role normal) {
+static void paint_level(lv_obj_t *obj, int level, bool fill, theme::Role normal, bool on_page = false) {
   Tone tone;
   theme::Role role;
   level_colour(level, normal, tone, role);
+  // A word or an icon of yellow takes the amber: pure yellow deepens to olive on a light ground, amber to a warm brown.
+  if (!fill && level == 1) role = theme::MARK_AMBER;
   if (fill) {
     ui::set_fill(obj, tone, role);
-  } else if (reads_on_card(ui::tone_color(tone, role))) {
-    ui::set_tone(obj, tone, role);
   } else {
-    ui::set_color(obj, theme::INK);
+    set_text_color(obj, readable(ui::tone_color(tone, role), on_page));
   }
-}
-
-static float contrast(lv_color_t a, lv_color_t b) {
-  const float x = luminance(a), y = luminance(b);
-  return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f);
 }
 
 // A sign: a solid circle in a tone's colour, and its icon in whichever of the screen's inks reads best on it (the
@@ -121,6 +134,22 @@ static void paint_sign(lv_obj_t *circle, lv_obj_t *icon, uint32_t codepoint, Ton
   for (theme::Role ink : {theme::INSTRUMENT, theme::ON_ACCENT, theme::INK})
     if (contrast(ui::color(ink), fill) > contrast(ui::color(best), fill)) best = ink;
   ui::set_color(icon, best);
+}
+
+// A mark, as a banner draws it: no disc, the outlined icon alone in its colour as deep as the card needs.
+static void paint_mark(lv_obj_t *circle, lv_obj_t *icon, uint32_t codepoint, Tone tone, theme::Role role,
+                       bool on_page = false) {
+  set_bg_opa(circle, LV_OPA_TRANSP);
+  ui::set_text(icon, ui::icon(codepoint));
+  set_text_color(icon, readable(ui::tone_color(tone, role), on_page));
+}
+
+static void paint_warning_mark(lv_obj_t *circle, lv_obj_t *icon, int level) {
+  Tone tone;
+  theme::Role role;
+  level_colour(level, theme::TRACK, tone, role);
+  if (level == 1) role = theme::MARK_AMBER;  // as paint_level's words
+  paint_mark(circle, icon, ICON_WARNING, tone, role);
 }
 
 static void paint_warning_sign(lv_obj_t *circle, lv_obj_t *icon, int level) {
@@ -341,7 +370,8 @@ static std::string level_and_span(const tessera::Plugin *plugin, const Warning &
 // two rows or more over the tile.
 class WarningList {
  public:
-  void create(lv_obj_t *parent, int gap) {
+  void create(lv_obj_t *parent, int gap, bool on_page = false) {
+    on_page_ = on_page;
     title_h_ = ui::line_height(Font::TITLE);
     body_h_ = ui::line_height(Font::BODY);
     icon_h_ = ui::line_height(Font::ICON_SMALL);
@@ -382,13 +412,13 @@ class WarningList {
       paint_level(e.bar, wa.level, true, theme::TRACK);
       place(e.icon, x, y + (head - icon_h_) / 2, icon_h_, icon_h_);
       ui::set_text(e.icon, ui::icon(kind_icon(wa.kind)));
-      paint_level(e.icon, wa.level, false, theme::MUTED);
+      paint_level(e.icon, wa.level, false, theme::MUTED, on_page_);
       place(e.headline, x + icon_h_ + ui::px(8), y + (head - title_h_) / 2, tw - icon_h_ - ui::px(8), title_h_);
       ui::set_text(e.headline, plugin->text(kind_key(wa.kind)));
       ui::set_color(e.headline, theme::INK);
       place(e.meta, x, y + head, tw, body_h_);
       ui::set_text(e.meta, level_and_span(plugin, wa, now));
-      paint_level(e.meta, wa.level, false, theme::MUTED);
+      paint_level(e.meta, wa.level, false, theme::MUTED, on_page_);
       show(e.text, text_h > 0);
       if (text_h) {
         place(e.text, x, y + head + body_h_ + ui::px(4), tw, text_h);
@@ -404,13 +434,15 @@ class WarningList {
     lv_obj_t *bar{}, *icon{}, *headline{}, *meta{}, *text{};
   };
   int title_h_ = 0, body_h_ = 0, icon_h_ = 0, gap_ = 0, bar_w_ = 0;
+  bool on_page_ = false;
   Entry entries_[Warnings::MAX];
 };
 
 // Without a warning: a green shield, as all is well; a grey one while no sensor is chosen.
-static void paint_quiet(lv_obj_t *circle, lv_obj_t *icon, bool chosen) {
+static void paint_quiet(lv_obj_t *circle, lv_obj_t *icon, bool chosen, bool sign = false, bool on_page = false) {
   if (chosen) {
-    paint_sign(circle, icon, ICON_SHIELD, Tone::GOOD, theme::TRACK);
+    if (sign) paint_sign(circle, icon, ICON_SHIELD, Tone::GOOD, theme::TRACK);
+    else paint_mark(circle, icon, ICON_SHIELD, Tone::GOOD, theme::TRACK, on_page);
     return;
   }
   ui::set_fill(circle, Tone::NORMAL, theme::TRACK);
@@ -442,6 +474,8 @@ class WarningsTile : public tessera::Tile {
     dia_ = std::max(dia_, ui::line_height(Font::ICON_SMALL) + ui::px(8));
     if (big_) dia_ = std::max(dia_, std::min({ui::mm(16), height_ / 3, width_ / 2}));
     const bool big_icon = dia_ >= ui::line_height(Font::ICON) + ui::px(8);
+    // No disc any more, as a banner: the place of the icon is as wide as the icon, nothing around it.
+    dia_ = ui::line_height(big_icon ? Font::ICON : Font::ICON_SMALL);
     circle_ = circle(c.parent);
     icon_ = ui::label(circle_, big_icon ? Font::ICON : Font::ICON_SMALL, theme::MUTED);
     lv_obj_set_style_text_align(icon_, LV_TEXT_ALIGN_CENTER, 0);
@@ -487,8 +521,8 @@ class WarningsTile : public tessera::Tile {
       return;
     }
     show(circle_, true);
-    // A warning sign: the solid circle in the level's colour, the triangle in the ink that reads on it.
-    paint_warning_sign(circle_, icon_, w.level);
+    // As a banner: the outlined triangle alone, in the level's colour as deep as the card needs.
+    paint_warning_mark(circle_, icon_, w.level);
     ui::set_text(title_, plugin_->text(kind_key(w.kind)));
     ui::set_color(title_, theme::INK);
     std::string sub = level_and_span(plugin_, w, now, true);
@@ -508,7 +542,7 @@ class WarningsTile : public tessera::Tile {
   // One row: the circle at the left, the two lines beside it. Larger: the circle and the two lines centred.
   void layout() {
     if (!big_) {
-      const int cy = height_ / 2, x = dia_ + ui::px(10), w = width_ - x;
+      const int cy = height_ / 2, x = dia_ + ui::px(ui::large() ? 16 : 12), w = width_ - x;
       place(circle_, 0, cy - dia_ / 2, dia_, dia_);
       place(title_, x, cy - (title_h_ + body_h_) / 2, w, title_h_);
       place(sub_, x, cy - (title_h_ + body_h_) / 2 + title_h_, w, body_h_);
@@ -545,7 +579,7 @@ class WarningsCard : public tessera::Card {
     warnings_ = plugin_->shown;
     gap_ = ui::px(ui::large() ? 16 : 10);
     body_h_ = ui::line_height(Font::BODY);
-    list_.create(c.parent, gap_);
+    list_.create(c.parent, gap_, true);
     const int icon_h = ui::line_height(Font::ICON);
     dia_ = icon_h + ui::px(16);
     circle_ = circle(c.parent);
@@ -573,7 +607,7 @@ class WarningsCard : public tessera::Card {
     show(note_, quiet);
     list_.paint(plugin_, ws, 0, 0, width_, room, now);
     if (!quiet) return;
-    paint_quiet(circle_, icon_, ws.chosen);
+    paint_quiet(circle_, icon_, ws.chosen, false, true);
     ui::set_text(note_, plugin_->text(ws.chosen ? "none" : "choose"));
     const int y = std::max(0, (room - dia_ - ui::px(10) - note_h_) / 2);
     place(circle_, (width_ - dia_) / 2, y, dia_, dia_);
@@ -640,7 +674,7 @@ class WarningSaver : public tessera::Saver {
     ws.drop_ended(now);
     if (ws.count == 0) {
       // The app goes on to the next step soon; until then the shield, quietly.
-      paint_quiet(circle_, icon_, ws.chosen);
+      paint_quiet(circle_, icon_, ws.chosen, true);
       ui::set_text(title_, plugin_->text("none"));
       ui::set_text(when_, "");
       ui::set_text(text_, "");

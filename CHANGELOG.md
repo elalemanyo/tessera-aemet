@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+- The warnings tile as a banner: the outlined triangle alone in the level's colour, no disc, as deep as it must be to
+  read on the card (a warm amber on yellow); the shield the same way while there is none.
+- The level's words and icons in the list take that colour too, instead of black, on a tile and on the card.
+
 ## 0.1.4
 - AEMET's own colours: yellow, orange and red are now clearly three colours (orange was amber before).
 - Shorter times: "tomorrow 20:40 – 02:40", and on a one-row tile only "from" or "until", so the line fits.
