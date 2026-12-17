@@ -79,16 +79,23 @@ static bool reads_on_card(lv_color_t c) {
   return (std::max(a, b) + 0.05f) / (std::min(a, b) + 0.05f) >= 3.0f;
 }
 
-// The colour of a level, in both looks: 1 yellow (the mark's amber), 2 orange (busy), 3 red (alert).
-static void paint_level(lv_obj_t *obj, int level, bool fill, theme::Role normal) {
-  Tone tone = Tone::NORMAL;
-  theme::Role role = normal;
+// The colour of a level, as AEMET draws it, in both looks: 1 yellow, 2 orange, 3 red (alert). Home Assistant's busy
+// tone is amber, too near the yellow, so yellow and orange take the screen's pure yellow and orange roles.
+static void level_colour(int level, theme::Role normal, Tone &tone, theme::Role &role) {
+  tone = Tone::NORMAL;
+  role = normal;
   switch (level) {
-    case 1: role = theme::MARK_AMBER; break;
-    case 2: tone = Tone::BUSY; break;
+    case 1: role = theme::PRIDE_YELLOW; break;
+    case 2: role = theme::PRIDE_ORANGE; break;
     case 3: tone = Tone::ALERT; break;
     default: break;
   }
+}
+
+static void paint_level(lv_obj_t *obj, int level, bool fill, theme::Role normal) {
+  Tone tone;
+  theme::Role role;
+  level_colour(level, normal, tone, role);
   if (fill) {
     ui::set_fill(obj, tone, role);
   } else if (reads_on_card(ui::tone_color(tone, role))) {
@@ -117,8 +124,10 @@ static void paint_sign(lv_obj_t *circle, lv_obj_t *icon, uint32_t codepoint, Ton
 }
 
 static void paint_warning_sign(lv_obj_t *circle, lv_obj_t *icon, int level) {
-  paint_sign(circle, icon, ICON_WARNING, level >= 2 ? (level >= 3 ? Tone::ALERT : Tone::BUSY) : Tone::NORMAL,
-             level >= 2 ? theme::TRACK : theme::MARK_AMBER);
+  Tone tone;
+  theme::Role role;
+  level_colour(level, theme::TRACK, tone, role);
+  paint_sign(circle, icon, ICON_WARNING, tone, role);
 }
 
 // ---- Reading the values -------------------------------------------------------------------------------------------
@@ -272,6 +281,16 @@ void Warnings::read(JsonObjectConst data) {
     list[j] = w;
   }
   snprintf(description, sizeof description, "%s", known(a["description"] | "") ? (a["description"] | "") : "");
+  // The app sends at most 48 bytes of a text: a description that long was cut, so it ends in an ellipsis, at a whole
+  // letter (never in the middle of an accented one) and after the last whole word when there is one.
+  size_t n = strlen(description);
+  if (n >= 47) {
+    while (n > 0 && (static_cast<unsigned char>(description[n - 1]) & 0xC0) == 0x80) --n;  // a letter's tail bytes
+    if (n > 0 && (static_cast<unsigned char>(description[n - 1]) & 0x80)) --n;               // and its first byte
+    const char *space = static_cast<const char *>(memrchr(description, ' ', n));
+    if (space && space - description > 24) n = space - description;
+    snprintf(description + n, sizeof description - n, "...");
+  }
   snprintf(zone, sizeof zone, "%s", known(a["zone"] | "") ? (a["zone"] | "") : "");
 }
 
@@ -285,27 +304,32 @@ void Warnings::drop_ended(uint32_t now) {
 
 // ---- Times in words -----------------------------------------------------------------------------------------------
 
-// "18:00" today, else "Fri 18 Dec 06:00".
-static std::string moment(uint32_t t) {
+// "18:00" today, "tomorrow 06:00", else "Sun 20 Dec 06:00".
+static std::string moment(const tessera::Plugin *plugin, uint32_t t) {
   if (!t) return "";
   const std::string clock = tessera::clock_text(t);
-  return tessera::days_from_today(t) == 0 ? clock : tessera::date_text(t) + " " + clock;
+  const int32_t days = tessera::days_from_today(t);
+  if (days == 0) return clock;
+  if (days == 1) return tessera::fill(plugin->text("tomorrow"), "time", clock);
+  return tessera::date_text(t) + " " + clock;
 }
 
-// When a warning holds: "Fri 18 Dec 12:00 – 17:59" while it is to come, "until 17:59" while it is in force.
-static std::string span(const tessera::Plugin *plugin, const Warning &w, uint32_t now) {
-  if (w.from && w.to && (!now || w.from > now)) {
-    const bool same_day = tessera::days_from_today(w.from) == tessera::days_from_today(w.to);
-    return moment(w.from) + " – " + (same_day ? tessera::clock_text(w.to) : moment(w.to));
+// When a warning holds. In full: "tomorrow 20:40 – 02:40" while it is to come (the end as a time alone when it ends
+// within a day), "until 23:40" while it is in force. Brief, for a line of one row: "from tomorrow 20:40" or "until 23:40".
+static std::string span(const tessera::Plugin *plugin, const Warning &w, uint32_t now, bool brief) {
+  const bool to_come = w.from && (!now || w.from > now);
+  if (to_come && w.to && !brief) {
+    const bool short_end = w.to > w.from && w.to - w.from < 24 * HOUR;
+    return moment(plugin, w.from) + " – " + (short_end ? tessera::clock_text(w.to) : moment(plugin, w.to));
   }
-  if (w.to) return tessera::fill(plugin->text("until"), "time", moment(w.to));
-  if (w.from) return tessera::fill(plugin->text("from"), "time", moment(w.from));
+  if (to_come) return tessera::fill(plugin->text("from"), "time", moment(plugin, w.from));
+  if (w.to) return tessera::fill(plugin->text("until"), "time", moment(plugin, w.to));
   return "";
 }
 
 // "Yellow · until 17:59".
-static std::string level_and_span(const tessera::Plugin *plugin, const Warning &w, uint32_t now) {
-  const std::string when = span(plugin, w, now);
+static std::string level_and_span(const tessera::Plugin *plugin, const Warning &w, uint32_t now, bool brief = false) {
+  const std::string when = span(plugin, w, now, brief);
   const std::string level = plugin->text(level_key(w.level));
   return when.empty() ? level : level + " · " + when;
 }
@@ -348,9 +372,11 @@ class WarningList {
       const Warning &wa = ws.list[i];
       // The words of the strongest warning under it, in the lines the others leave.
       const int rest = h - (n - 1) * (head + body_h_ + gap_) - head - body_h_ - ui::px(4);
-      const int lines = i == 0 && ws.description[0] ? std::max(0, std::min(3, rest / std::max(1, body_h_))) : 0;
-      const int text_h = lines * body_h_;
       const int x = x0 + bar_w_ + ui::px(10), tw = std::max(1, w - (x - x0));
+      // As many lines as the words take (a little room for where a line breaks), at most three and what is left.
+      const int needs = ws.description[0] ? (ui::text_width(ws.description, Font::BODY) * 11 / 10) / tw + 1 : 0;
+      const int lines = i == 0 ? std::max(0, std::min({3, needs, rest / std::max(1, body_h_)})) : 0;
+      const int text_h = lines * body_h_;
       const int eh = head + body_h_ + (text_h ? ui::px(4) + text_h : 0);
       place(e.bar, x0, y, bar_w_, eh);
       paint_level(e.bar, wa.level, true, theme::TRACK);
@@ -429,7 +455,10 @@ class WarningsTile : public tessera::Tile {
     layout();
   }
 
-  void on_state(JsonObjectConst data) override { warnings_.read(data); }
+  void on_state(JsonObjectConst data) override {
+    warnings_.read(data);
+    plugin_->shown = warnings_;
+  }
 
   void on_tick(uint32_t now) override {
     Warnings ws = warnings_;
@@ -462,7 +491,7 @@ class WarningsTile : public tessera::Tile {
     paint_warning_sign(circle_, icon_, w.level);
     ui::set_text(title_, plugin_->text(kind_key(w.kind)));
     ui::set_color(title_, theme::INK);
-    std::string sub = level_and_span(plugin_, w, now);
+    std::string sub = level_and_span(plugin_, w, now, true);
     if (ws.count > 1) sub += " · " + tessera::format(plugin_->text("more"), ws.count - 1);
     ui::set_text(sub_, sub);
     ui::set_color(sub_, theme::INK_SOFT);
@@ -654,10 +683,11 @@ class RainTile : public tessera::Tile {
     body_h_ = ui::line_height(Font::BODY);
     gap_ = ui::px(ui::large() ? 8 : 4);
     const int text_h = title_h_ + line_h_;
-    const int chart_room = height_ - text_h - gap_ - body_h_;
+    ticks_ = c.rows >= 2;
+    const int chart_room = height_ - text_h - gap_ - (ticks_ ? body_h_ : 0);
     chart_ = chart_room >= ui::px(14);
     chart_h_ = chart_ ? chart_room : 0;
-    const int block = text_h + (chart_ ? gap_ + chart_h_ + body_h_ : 0);
+    const int block = text_h + (chart_ ? gap_ + chart_h_ + (ticks_ ? body_h_ : 0) : 0);
     top_ = std::max(0, (height_ - block) / 2);
 
     dia_ = std::min(ui::mm(13), std::max(ui::line_height(Font::ICON), text_h));
@@ -693,7 +723,7 @@ class RainTile : public tessera::Tile {
         bar_[i] = ui::block(c.parent, theme::ACCENT);
         lv_obj_set_style_radius(bar_[i], ui::px(2), 0);
       }
-      for (int k = 0; k < 3; ++k) {
+      for (int k = 0; k < (ticks_ ? 3 : 0); ++k) {
         tick_[k] = ui::label(c.parent, Font::BODY, theme::MUTED);
         lv_obj_set_style_text_align(tick_[k], k == 0 ? LV_TEXT_ALIGN_LEFT : k == 1 ? LV_TEXT_ALIGN_CENTER
                                                                                   : LV_TEXT_ALIGN_RIGHT, 0);
@@ -711,9 +741,11 @@ class RainTile : public tessera::Tile {
     // The hours from the one under way: the forecast's first hour may lie a little behind.
     const int offset = f.ok && now > f.start ? static_cast<int>((now - f.start) / HOUR) : 0;
     int first_wet = -1, best = -1;
+    float total = 0.0f;
     for (int i = 0; i < hours_; ++i) {
       const int k = offset + i;
       if (!f.ok || k >= f.count) break;
+      total += f.rain[k];
       best = std::max(best, static_cast<int>(f.chance[k]));
       if (first_wet < 0 && (f.rain[k] >= WET_MM || f.chance[k] >= WET_CHANCE)) first_wet = i;
     }
@@ -723,6 +755,17 @@ class RainTile : public tessera::Tile {
     else if (first_wet == 0) line = plugin_->text("rain_now");
     else if (first_wet > 0) line = tessera::fill(plugin_->text("rain_from"), "time", tessera::clock_text(f.start + (offset + first_wet) * HOUR));
     else line = tessera::format(plugin_->text("dry"), hours_);
+    // How much falls in the hours of the chart: "21 mm", "0,4 mm" with the language's decimal sign.
+    if (f.ok && first_wet >= 0 && total >= 0.05f) {
+      char mm[16];
+      if (total < 9.95f) {
+        const int tenths = static_cast<int>(total * 10.0f + 0.5f);
+        snprintf(mm, sizeof mm, "%d%s%d", tenths / 10, plugin_->text("decimal"), tenths % 10);
+      } else {
+        snprintf(mm, sizeof mm, "%d", static_cast<int>(total + 0.5f));
+      }
+      line += " · " + tessera::fill(plugin_->text("mm"), "n", mm);
+    }
     ui::set_text(line_, line);
     ui::set_text(chance_, best >= 0 ? tessera::format(plugin_->text("chance"), best) : std::string());
     wet_ = first_wet >= 0 && first_wet < 3;
@@ -767,7 +810,7 @@ class RainTile : public tessera::Tile {
       ui::set_fill(bar_[i], Tone::NORMAL, mm >= 10.0f ? theme::MARK_PURPLE : theme::ACCENT);
     }
     // The hours under the chart: the first, the middle and the last.
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < (ticks_ ? 3 : 0); ++k) {
       const int hour = k == 0 ? 0 : k == 1 ? hours_ / 2 : hours_ - 1;
       ui::set_text(tick_[k], f.ok ? tessera::clock_text(f.start + (offset + hour) * HOUR) : std::string());
     }
@@ -777,7 +820,7 @@ class RainTile : public tessera::Tile {
   char name_[48]{}, entity_[64]{};
   int width_ = 0, height_ = 0, hours_ = 12, title_h_ = 0, line_h_ = 0, body_h_ = 0, gap_ = 0, top_ = 0, dia_ = 0;
   int text_x_ = 0, chance_w_ = 0, chart_h_ = 0, chart_x_ = 0, chart_y_ = 0, bar_w_ = 0, bar_gap_ = 0;
-  bool chart_ = false, wet_ = false, have_entity_ = false;
+  bool chart_ = false, ticks_ = false, wet_ = false, have_entity_ = false;
   lv_obj_t *circle_{}, *icon_{}, *title_{}, *chance_{}, *line_{}, *base_{};
   lv_obj_t *shade_[MAX_BARS]{}, *bar_[MAX_BARS]{}, *tick_[3]{};
 };

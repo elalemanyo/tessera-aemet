@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+- AEMET's own colours: yellow, orange and red are now clearly three colours (orange was amber before).
+- Shorter times: "tomorrow 20:40 – 02:40", and on a one-row tile only "from" or "until", so the line fits.
+- The rain tile says how much falls in the hours it shows; on one row the chart takes the room of the hour labels.
+- The screensaver shows the strongest of three warnings, and a cut description ends in "...".
+
 ## 0.1.3
 - The warning as a sign: a solid circle in the level's colour with the triangle in a dark or light ink that reads on it, on the tile and in standby. A solid green shield while there is none.
 

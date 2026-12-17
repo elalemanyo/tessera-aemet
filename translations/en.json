@@ -1,5 +1,7 @@
 {
-  "_meta": { "name": "English" },
+  "_meta": {
+    "name": "English"
+  },
   "screen": {
     "warnings": "Warnings",
     "none": "No warnings",
@@ -23,12 +25,14 @@
     "kind_other": "Warning",
     "from": "from {time}",
     "until": "until {time}",
+    "tomorrow": "tomorrow {time}",
     "more": "+{n} more",
     "rain": "Rain",
     "dry": "No rain in {n} h",
     "rain_now": "Raining now",
     "rain_from": "Rain from {time}",
     "chance": "{n} %",
+    "mm": "{n} mm",
     "choose_weather": "Choose a weather entity",
     "asking": "Asking for the forecast",
     "failed": "No forecast",

@@ -3,12 +3,12 @@ tiles:
   - tile: warnings
     name: Avisos
     entity: sensor.aemet_warnings
-    sizes: [2x1, 2x2, full]
+    sizes: [2x1, 2x2]
   - tile: rain
     name: Lluvia
     entity: weather.aemet
     options: { hours: "12" }
-    sizes: [2x1, 4x2]
+    sizes: [2x1, 2x2]
   - tile: warnings
     name: Sin avisos
     entity: sensor.aemet_calm
@@ -17,7 +17,7 @@ tiles:
     name: 24 horas
     entity: weather.aemet
     options: { hours: "24" }
-    sizes: [full]
+    sizes: [2x3]
 
 states:
   sensor.aemet_warnings:
@@ -25,11 +25,11 @@ states:
     attributes:
       friendly_name: Avisos AEMET
       zone: Litoral de Málaga
-      description: Viento del oeste fuerza 7, olas de 3 a 4 metros.
+      description: Acumulación de precipitación en 1 hora de 40 l/m2.
       warnings:
         - { level: orange, phenomenon: CO, onset: "{now-2h}", expires: "{now+6h}" }
-        - { level: yellow, phenomenon: VI, onset: "{now+1d}", expires: "{now+1d+12h}" }
-        - { level: yellow, phenomenon: PR, onset: "{now+1d+3h}", expires: "{now+1d+9h}" }
+        - { level: yellow, phenomenon: VI, onset: "{now+24h}", expires: "{now+36h}" }
+        - { level: red, phenomenon: PR, onset: "{now+27h}", expires: "{now+33h}" }
   sensor.aemet_calm:
     state: none
     attributes: { friendly_name: Avisos AEMET, warnings: [] }
@@ -65,9 +65,6 @@ commands:
         - { datetime: "{now+21h}", precipitation: 0, precipitation_probability: 20 }
         - { datetime: "{now+22h}", precipitation: 0, precipitation_probability: 10 }
         - { datetime: "{now+23h}", precipitation: 0, precipitation_probability: 5 }
-
-cards:
-  - { card: warnings, entity: sensor.aemet_warnings }
 
 savers:
   - saver: warning

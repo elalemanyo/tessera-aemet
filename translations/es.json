@@ -1,5 +1,7 @@
 {
-  "_meta": { "name": "Español" },
+  "_meta": {
+    "name": "Español"
+  },
   "screen": {
     "warnings": "Avisos",
     "none": "Sin avisos",
@@ -23,12 +25,14 @@
     "kind_other": "Aviso",
     "from": "desde {time}",
     "until": "hasta {time}",
+    "tomorrow": "mañana {time}",
     "more": "+{n} más",
     "rain": "Lluvia",
     "dry": "Sin lluvia en {n} h",
     "rain_now": "Lloviendo",
     "rain_from": "Lluvia desde {time}",
     "chance": "{n} %",
+    "mm": "{n} mm",
     "choose_weather": "Elige una entidad del tiempo",
     "asking": "Pidiendo la previsión",
     "failed": "Sin previsión",

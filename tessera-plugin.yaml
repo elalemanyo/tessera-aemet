@@ -1,7 +1,7 @@
 # AEMET for Tessera: Spain's official weather warnings (avisos) and the rain of the coming hours, from Home Assistant.
 # Every field is explained in docs/MANIFEST.md of github.com/MaxGramser/tessera-plugins.
 id: aemet
-version: 0.1.3
+version: 0.1.4
 # 0.9: Tone::GOOD and ui::set_fill; 0.10: ui::text and tap_point(); 0.14: a screensaver step of its own;
 # 0.27: twelve fields of an entity (three warnings).
 api: "0.27"
@@ -97,5 +97,9 @@ savers:
       w2_kind: "warnings[1].phenomenon"
       w2_from: { path: "warnings[1].onset", as: epoch }
       w2_to: { path: "warnings[1].expires", as: epoch }
+      w3_level: "warnings[2].level"
+      w3_kind: "warnings[2].phenomenon"
+      w3_from: { path: "warnings[2].onset", as: epoch }
+      w3_to: { path: "warnings[2].expires", as: epoch }
     # The sensor of the README says the strongest level; MeteoAlarm is on while it warns.
     when: { state: [yellow, orange, red, "on"] }
