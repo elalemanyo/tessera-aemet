@@ -5,7 +5,7 @@ version: 0.1.0
 # 0.9: Tone::GOOD and ui::set_fill; 0.10: ui::text and tap_point(); 0.14: a screensaver step of its own;
 # 0.27: twelve fields of an entity (three warnings).
 api: "0.27"
-icon: weather-partly-cloudy
+icon: weather-cloudy-alert
 maintainer: elalemanyo
 license: MIT
 stage: beta
@@ -32,7 +32,7 @@ tiles:
   # `warnings`, as the README's sensor makes it) or Home Assistant's MeteoAlarm binary sensor (one warning).
   - id: warnings
     name: tile_warnings
-    icon: alert-circle
+    icon: weather-cloudy-alert
     sizes: { min: 1x1, max: 4x3, full: true }
     # A tint, a circle, an icon, two lines, and from two rows a list of three warnings (five parts each).
     memory: 2200
@@ -82,7 +82,7 @@ savers:
   # A step of the screensaver that shows only while a warning is in force: the warning large, in its level's colour.
   - id: warning
     name: saver_warning
-    icon: alert-circle
+    icon: weather-cloudy-alert
     step: own
     memory: 1200
     example: saver_warning_example
