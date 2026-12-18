@@ -11,6 +11,22 @@ Tessera screen. Everything comes from Home Assistant: the plugin reaches no web 
   next 6, 12 or 24 hours (the chance as a soft column, the millimetres in front of it).
 - **Weather warning** screensaver step: while a warning is in force, it shows large in standby, in its level's colour.
 
+## Screenshots
+
+On the 4-inch square screen (Guition ESP32-S3-4848S040), rendered with Tessera's preview bench:
+
+| Warning, light | Warning, dark |
+|---|---|
+| ![A yellow coastal warning on a 2x1 tile](docs/warning-yellow-light.png) | ![The same warning in the dark look](docs/warning-yellow-dark.png) |
+
+| Every warning (2x2) | The card a tap opens | The screensaver step |
+|---|---|---|
+| ![Three warnings, red, orange and yellow, in a list](docs/warnings-list-light.png) | ![The warnings card](docs/card.png) | ![A warning large in standby](docs/screensaver.png) |
+
+| Rain, light | Rain, dark |
+|---|---|
+| ![Rain of the next 12 hours as bars](docs/rain-light.png) | ![The same chart in the dark look](docs/rain-dark.png) |
+
 ## Set up
 
 1. Have a warnings entity in Home Assistant ("The warnings sensor" below says how), and a weather entity with an
