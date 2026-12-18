@@ -55,3 +55,9 @@ reads its `awareness_level`, `awareness_type`, `onset` and `expires`.
 - An hour counts as wet from 0.1 mm or a chance of 50 %. Ten millimetres or more in an hour shows in purple.
 - A warning disappears from the tile on its own once its end has passed, even before the sensor updates.
 - Times are the screen's own time zone.
+
+## Credits
+
+Based in part on [tessera-weather-warnings](https://github.com/hflocki/tessera-weather-warnings) by hflocki (MIT):
+the warnings tile, its card and some of their drawing started from that plugin. The rain chart follows the bars of
+[tessera-dwd-rain](https://github.com/hflocki/tessera-dwd-rain), by the same author.
