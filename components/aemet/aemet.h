@@ -51,13 +51,18 @@ class Aemet : public Component, public tessera::Plugin {
   void on_message(JsonObjectConst message) override;
 
   // The forecast of a weather entity: asked again when it is older than half an hour, after a failure a little sooner.
+  // Kept for two entities, so two rain tiles of different places do not ask each other's away.
   const Forecast &forecast(const char *entity, uint32_t now);
 
   // The warnings the tile last read, for the card it opens.
   Warnings shown;
 
  protected:
-  Forecast forecast_;
+  // Two weather entities at a time (two rain tiles of different places); a third takes the slot used longest ago.
+  static constexpr int SLOTS = 2;
+  Forecast forecasts_[SLOTS];
+  uint32_t used_[SLOTS]{};
+  Forecast none_;
 };
 
 }  // namespace esphome::aemet

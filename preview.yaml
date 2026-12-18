@@ -3,25 +3,16 @@ tiles:
   - tile: warnings
     name: Avisos
     entity: sensor.aemet_warnings
-    sizes: [2x1, 2x2]
+    sizes: [2x1, 2x2, 1x2]
   - tile: rain
     name: Lluvia
     entity: weather.aemet
     options: { hours: "12" }
-    sizes: [2x1, 2x2]
+    sizes: [2x1, 2x2, 1x2]
   - tile: warnings
     name: Amarillo
     entity: sensor.aemet_yellow
-    sizes: [2x1]
-  - tile: warnings
-    name: Sin avisos
-    entity: sensor.aemet_calm
-    sizes: [1x1, 2x1]
-  - tile: rain
-    name: 24 horas
-    entity: weather.aemet
-    options: { hours: "24" }
-    sizes: [2x3]
+    sizes: [2x1, 1x1]
 
 states:
   sensor.aemet_warnings:
@@ -42,6 +33,16 @@ states:
       description: Viento del oeste fuerza 7, olas de 3 a 4 metros.
       warnings:
         - { level: yellow, phenomenon: CO, onset: "{now-1h}", expires: "{now+5h}" }
+  binary_sensor.meteoalarm:
+    state: "on"
+    attributes:
+      friendly_name: MeteoAlarm
+      awareness_level: "3; orange; Severe"
+      awareness_type: "1; Wind"
+      event: Aviso naranja por vientos
+      description: Rachas máximas de 90 km/h en zonas altas.
+      onset: "{now+3h}"
+      expires: "{now+15h}"
   sensor.aemet_calm:
     state: none
     attributes: { friendly_name: Avisos AEMET, warnings: [] }

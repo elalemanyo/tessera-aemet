@@ -29,6 +29,7 @@
     "more": "+{n} more",
     "rain": "Rain",
     "dry": "No rain in {n} h",
+    "dry_brief": "Dry",
     "rain_now": "Raining now",
     "rain_from": "Rain from {time}",
     "chance": "{n} %",

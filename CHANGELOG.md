@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+- The warnings sensor comes with the plugin: `homeassistant/aemet_warnings.py` and the README's few lines of YAML make
+  it from AEMET's public feed, no key needed. Home Assistant's MeteoAlarm sensor works as well.
+- The rain tile fits from 1 x 1, so it can stand on screens of one column (the 4.3 inches standing up).
+- On a narrow tile a line says less rather than being cut: the time alone, or without the level the colour shows.
+- Two rain tiles may show two different weather entities.
+
 ## 0.1.5
 - The warnings tile as a banner: the outlined triangle alone in the level's colour, no disc, as deep as it must be to
   read on the card (a warm amber on yellow); the shield the same way while there is none.

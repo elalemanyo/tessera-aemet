@@ -13,8 +13,8 @@ Tessera screen. Everything comes from Home Assistant: the plugin reaches no web 
 
 ## Set up
 
-1. Have a warnings entity in Home Assistant (see "The warnings sensor" below), and a weather entity with an hourly
-   forecast, such as the AEMET integration's `weather.aemet`.
+1. Have a warnings entity in Home Assistant ("The warnings sensor" below says how), and a weather entity with an
+   hourly forecast, such as the AEMET integration's `weather.aemet`.
 2. Add the plugin to a screen in Tessera. The screen builds once.
 3. In Layout, place the **Weather warnings** tile from the library's Plugins group and choose your warnings entity.
 4. Place the **Rain, coming hours** tile, choose your weather entity, and in the inspector choose how many hours it
@@ -24,16 +24,40 @@ Tessera screen. Everything comes from Home Assistant: the plugin reaches no web 
 
 ## The warnings sensor
 
-The tile reads either of two kinds of entity.
+The warnings tile and the screensaver step read one of two kinds of entity.
 
-**A sensor with a list of warnings** (best: up to three warnings, AEMET's own phenomena). Its state is the strongest
-level now (`none`, `yellow`, `orange` or `red`), and its attribute `warnings` is a list, the strongest first:
+### AEMET's warnings, with the script of this repository (recommended)
+
+[`homeassistant/aemet_warnings.py`](homeassistant/aemet_warnings.py) reads AEMET's public warnings feed (no API key,
+about 100 KB every 15 minutes) and keeps the warnings for your place, with AEMET's own phenomena and up to three at a
+time. Coastal warnings (wind and waves at sea) count when the sea zone lies within 5 km.
+
+1. Copy `aemet_warnings.py` into your Home Assistant configuration folder (beside `configuration.yaml`).
+2. Add this sensor to `configuration.yaml` and restart Home Assistant:
+
+   ```yaml
+   command_line:
+     - sensor:
+         name: AEMET warnings
+         unique_id: aemet_warnings
+         command: "python3 /config/aemet_warnings.py {{ state_attr('zone.home', 'latitude') }} {{ state_attr('zone.home', 'longitude') }} --lang es"
+         value_template: "{{ value_json.level }}"
+         json_attributes: [summary, zone, event, description, instruction, onset, expires, warnings]
+         scan_interval: 900
+         command_timeout: 60
+   ```
+
+3. Choose `sensor.aemet_warnings` on the tile and on the screensaver step.
+
+`--lang en` gives AEMET's English event names; AEMET writes the descriptions in Spanish either way. `--coast-km 10`
+widens the reach of coastal warnings. The sensor's state is the strongest level now (`none`, `yellow`, `orange` or
+`red`), and its attribute `warnings` a list, the strongest first:
 
 ```yaml
 state: yellow
 attributes:
   zone: Litoral de Málaga
-  description: Viento del oeste fuerza 7, olas de 3 a 4 metros.
+  description: Viento del oeste con intervalos de 50 a 60 km/h (fuerza 7).
   warnings:
     - level: yellow           # yellow, orange or red (amarillo, naranja, rojo also work)
       phenomenon: CO          # AEMET's code: VI wind, CO coastal, PR rain, TO storms, NE snow, AT heat, BT cold,
@@ -42,11 +66,13 @@ attributes:
       expires: "2026-12-18T23:59:00+01:00"
 ```
 
-A `command_line` sensor that reads AEMET's public CAP feed (`https://www.aemet.es/es/eltiempo/prediccion/avisos/rss`)
-and prints this JSON works well, with `json_attributes: [zone, description, warnings]` and a `scan_interval` of 900.
+Any sensor of this shape works, made however you like.
 
-**Home Assistant's MeteoAlarm binary sensor** (`binary_sensor.meteoalarm`). It knows one warning at a time: the tile
-reads its `awareness_level`, `awareness_type`, `onset` and `expires`.
+### Home Assistant's MeteoAlarm integration
+
+The [MeteoAlarm](https://www.home-assistant.io/integrations/meteoalarm/) integration (Spain and most of Europe) makes
+`binary_sensor.meteoalarm`. It knows one warning at a time: the tile reads its `awareness_level`, `awareness_type`,
+`onset`, `expires` and `description`.
 
 ## Good to know
 
@@ -55,6 +81,8 @@ reads its `awareness_level`, `awareness_type`, `onset` and `expires`.
 - An hour counts as wet from 0.1 mm or a chance of 50 %. Ten millimetres or more in an hour shows in purple.
 - A warning disappears from the tile on its own once its end has passed, even before the sensor updates.
 - Times are the screen's own time zone.
+- Tessera sends a screen at most 48 bytes of a text, so a longer description ends in "...".
+- Two rain tiles may show two different weather entities; a third entity takes turns with them.
 
 ## Credits
 

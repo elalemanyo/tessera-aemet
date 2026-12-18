@@ -1,7 +1,7 @@
 # AEMET for Tessera: Spain's official weather warnings (avisos) and the rain of the coming hours, from Home Assistant.
 # Every field is explained in docs/MANIFEST.md of github.com/MaxGramser/tessera-plugins.
 id: aemet
-version: 0.1.5
+version: 0.2.0
 # 0.9: Tone::GOOD and ui::set_fill; 0.10: ui::text and tap_point(); 0.14: a screensaver step of its own;
 # 0.27: twelve fields of an entity (three warnings).
 api: "0.27"
@@ -58,9 +58,10 @@ tiles:
   - id: rain
     name: tile_rain
     icon: weather-rainy
-    sizes: { min: 2x1, max: 4x3, full: true }
-    # Up to 24 bars and as many shades for the chance behind them, a circle, an icon and five labels.
-    memory: 4600
+    sizes: { min: 1x1, max: 4x3, full: true }
+    # Up to 24 bars and as many shades for the chance behind them (about 80 bytes each), a circle, an icon, a base line,
+    # three hour labels and three lines (about 100 each), and the tile's own members.
+    memory: 5600
     domains: [weather]
     example: tile_rain_example
     options:

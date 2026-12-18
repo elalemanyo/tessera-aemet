@@ -331,6 +331,18 @@ void Warnings::drop_ended(uint32_t now) {
   count = n;
 }
 
+// The first of the texts that fits the width in the font, else the last (the shortest): a narrow tile says less
+// rather than cutting a word in the middle.
+static std::string first_fitting(std::initializer_list<std::string> texts, Font font, int width) {
+  std::string last;
+  for (const std::string &t : texts) {
+    if (t.empty()) continue;
+    if (ui::text_width(t, font) <= width) return t;
+    last = t;
+  }
+  return last;
+}
+
 // ---- Times in words -----------------------------------------------------------------------------------------------
 
 // "18:00" today, "tomorrow 06:00", else "Sun 20 Dec 06:00".
@@ -417,7 +429,10 @@ class WarningList {
       ui::set_text(e.headline, plugin->text(kind_key(wa.kind)));
       ui::set_color(e.headline, theme::INK);
       place(e.meta, x, y + head, tw, body_h_);
-      ui::set_text(e.meta, level_and_span(plugin, wa, now));
+      // As much as fits the line: the whole span, else the brief one, else without the level (the bar says it).
+      ui::set_text(e.meta, first_fitting({level_and_span(plugin, wa, now), level_and_span(plugin, wa, now, true),
+                                          span(plugin, wa, now, false), span(plugin, wa, now, true)},
+                                         Font::BODY, tw));
       paint_level(e.meta, wa.level, false, theme::MUTED, on_page_);
       show(e.text, text_h > 0);
       if (text_h) {
@@ -525,9 +540,12 @@ class WarningsTile : public tessera::Tile {
     paint_warning_mark(circle_, icon_, w.level);
     ui::set_text(title_, plugin_->text(kind_key(w.kind)));
     ui::set_color(title_, theme::INK);
-    std::string sub = level_and_span(plugin_, w, now, true);
-    if (ws.count > 1) sub += " · " + tessera::format(plugin_->text("more"), ws.count - 1);
-    ui::set_text(sub_, sub);
+    // As much as fits: the level, when and how many more; on a narrow tile when alone (the colour says the level).
+    const std::string full = level_and_span(plugin_, w, now, true);
+    const std::string more = ws.count > 1 ? " · " + tessera::format(plugin_->text("more"), ws.count - 1) : "";
+    const std::string when = span(plugin_, w, now, true);
+    ui::set_text(sub_, first_fitting({full + more, full, when + more, when, std::string(plugin_->text(level_key(w.level)))},
+                                     Font::BODY, sub_w_));
     ui::set_color(sub_, theme::INK_SOFT);
   }
 
@@ -546,6 +564,7 @@ class WarningsTile : public tessera::Tile {
       place(circle_, 0, cy - dia_ / 2, dia_, dia_);
       place(title_, x, cy - (title_h_ + body_h_) / 2, w, title_h_);
       place(sub_, x, cy - (title_h_ + body_h_) / 2 + title_h_, w, body_h_);
+      sub_w_ = w;
       return;
     }
     const int gap = ui::px(8);
@@ -554,12 +573,13 @@ class WarningsTile : public tessera::Tile {
     y += dia_ + gap;
     place(title_, 0, y, width_, title_h_);
     place(sub_, 0, y + title_h_, width_, body_h_);
+    sub_w_ = width_;
   }
 
   Aemet *plugin_;
   Warnings warnings_;
   char name_[48]{}, entity_[64]{};
-  int width_ = 0, height_ = 0, tile_ = -1, dia_ = 0, title_h_ = 0, body_h_ = 0;
+  int width_ = 0, height_ = 0, tile_ = -1, dia_ = 0, title_h_ = 0, body_h_ = 0, sub_w_ = 0;
   bool big_ = false;
   lv_obj_t *circle_{}, *icon_{}, *title_{}, *sub_{};
   WarningList list_;
@@ -741,6 +761,7 @@ class RainTile : public tessera::Tile {
     place(chance_, width_ - chance_w_, top_ + (title_h_ - body_h_) / 2, chance_w_, body_h_);
     line_ = ui::label(c.parent, Font::BODY_LARGE, theme::INK_SOFT);
     place(line_, text_x_, top_ + title_h_, text_w, line_h_);
+    line_w_ = text_w;
 
     if (chart_) {
       // The chart takes the whole width under the words, so the bars of 24 hours keep a size a person reads.
@@ -783,12 +804,19 @@ class RainTile : public tessera::Tile {
       best = std::max(best, static_cast<int>(f.chance[k]));
       if (first_wet < 0 && (f.rain[k] >= WET_MM || f.chance[k] >= WET_CHANCE)) first_wet = i;
     }
-    std::string line;
+    std::string line, brief;
     if (!have_entity_ || !entity_[0]) line = plugin_->text("choose_weather");
     else if (!f.ok) line = plugin_->text(f.failed ? "failed" : "asking");
     else if (first_wet == 0) line = plugin_->text("rain_now");
-    else if (first_wet > 0) line = tessera::fill(plugin_->text("rain_from"), "time", tessera::clock_text(f.start + (offset + first_wet) * HOUR));
-    else line = tessera::format(plugin_->text("dry"), hours_);
+    else if (first_wet > 0) {
+      const std::string at = tessera::clock_text(f.start + (offset + first_wet) * HOUR);
+      line = tessera::fill(plugin_->text("rain_from"), "time", at);
+      brief = at;  // a narrow tile: the time alone, under the rain's icon and name
+    } else {
+      line = tessera::format(plugin_->text("dry"), hours_);
+      brief = plugin_->text("dry_brief");
+    }
+    std::string with_mm;
     // How much falls in the hours of the chart: "21 mm", "0,4 mm" with the language's decimal sign.
     if (f.ok && first_wet >= 0 && total >= 0.05f) {
       char mm[16];
@@ -798,9 +826,9 @@ class RainTile : public tessera::Tile {
       } else {
         snprintf(mm, sizeof mm, "%d", static_cast<int>(total + 0.5f));
       }
-      line += " · " + tessera::fill(plugin_->text("mm"), "n", mm);
+      with_mm = line + " · " + tessera::fill(plugin_->text("mm"), "n", mm);
     }
-    ui::set_text(line_, line);
+    ui::set_text(line_, first_fitting({with_mm, line, brief}, Font::BODY_LARGE, line_w_));
     ui::set_text(chance_, best >= 0 ? tessera::format(plugin_->text("chance"), best) : std::string());
     wet_ = first_wet >= 0 && first_wet < 3;
     const float now_mm = f.ok && offset < f.count ? f.rain[offset] : 0.0f;
@@ -853,7 +881,7 @@ class RainTile : public tessera::Tile {
   Aemet *plugin_;
   char name_[48]{}, entity_[64]{};
   int width_ = 0, height_ = 0, hours_ = 12, title_h_ = 0, line_h_ = 0, body_h_ = 0, gap_ = 0, top_ = 0, dia_ = 0;
-  int text_x_ = 0, chance_w_ = 0, chart_h_ = 0, chart_x_ = 0, chart_y_ = 0, bar_w_ = 0, bar_gap_ = 0;
+  int text_x_ = 0, line_w_ = 0, chance_w_ = 0, chart_h_ = 0, chart_x_ = 0, chart_y_ = 0, bar_w_ = 0, bar_gap_ = 0;
   bool chart_ = false, ticks_ = false, wet_ = false, have_entity_ = false;
   lv_obj_t *circle_{}, *icon_{}, *title_{}, *chance_{}, *line_{}, *base_{};
   lv_obj_t *shade_[MAX_BARS]{}, *bar_[MAX_BARS]{}, *tick_[3]{};
@@ -862,12 +890,21 @@ class RainTile : public tessera::Tile {
 // ---- The plugin ---------------------------------------------------------------------------------------------------
 
 const Forecast &Aemet::forecast(const char *entity, uint32_t now) {
-  Forecast &f = forecast_;
-  if (!entity || !*entity) return f;
-  if (strcmp(f.entity, entity) != 0) {
-    f = Forecast{};
-    snprintf(f.entity, sizeof f.entity, "%s", entity);
+  if (!entity || !*entity) return none_;
+  int slot = -1;
+  for (int i = 0; i < SLOTS; ++i)
+    if (strcmp(forecasts_[i].entity, entity) == 0) slot = i;
+  if (slot < 0) {
+    slot = 0;
+    for (int i = 1; i < SLOTS; ++i)
+      if (used_[i] < used_[slot]) slot = i;
+    forecasts_[slot] = Forecast{};
+    snprintf(forecasts_[slot].entity, sizeof forecasts_[slot].entity, "%s", entity);
   }
+  // The clock, else a count, says which slot was used last.
+  static uint32_t calls = 0;
+  used_[slot] = now ? now : ++calls;
+  Forecast &f = forecasts_[slot];
   if (!now) return f;  // the screen's clock is not set yet
   if (f.asked && now - f.asked_at > ANSWER_S) {
     f.asked = 0;
@@ -888,8 +925,12 @@ const Forecast &Aemet::forecast(const char *entity, uint32_t now) {
 
 // The answer to weather.get_forecasts, mapped by the manifest's `answers`: {"rain": [...], "chance": [...], "start"}.
 void Aemet::on_message(JsonObjectConst message) {
-  Forecast &f = forecast_;
-  if (!f.asked || (message["re"] | 0u) != f.asked) return;
+  const uint32_t re = message["re"] | 0u;
+  Forecast *found = nullptr;
+  for (Forecast &each : forecasts_)
+    if (each.asked && each.asked == re) found = &each;
+  if (!found) return;
+  Forecast &f = *found;
   f.asked = 0;
   if (!(message["ok"] | false)) {
     f.failed = !f.ok;

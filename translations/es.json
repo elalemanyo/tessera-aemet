@@ -29,6 +29,7 @@
     "more": "+{n} más",
     "rain": "Lluvia",
     "dry": "Sin lluvia en {n} h",
+    "dry_brief": "Seco",
     "rain_now": "Lloviendo",
     "rain_from": "Lluvia desde {time}",
     "chance": "{n} %",
