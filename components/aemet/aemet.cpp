@@ -285,7 +285,9 @@ void Warnings::read(JsonObjectConst data) {
   count = 0;
   description[0] = zone[0] = '\0';
   const char *state = data["state"] | "";
-  chosen = !data["state"].isNull();
+  source = data["state"].isNull() ? Source::NONE : known(state) ? Source::OK : Source::NO_DATA;
+  // A state that says nothing says nothing of the warnings either: what attributes are left are from before.
+  if (source != Source::OK) return;
   JsonObjectConst a = data["attributes"];
   // The README's sensor: up to three warnings out of its list, the strongest first.
   static const char *const FIELDS[MAX][4] = {{"w1_level", "w1_kind", "w1_from", "w1_to"},
@@ -316,8 +318,9 @@ void Warnings::read(JsonObjectConst data) {
   if (n >= 47) {
     while (n > 0 && (static_cast<unsigned char>(description[n - 1]) & 0xC0) == 0x80) --n;  // a letter's tail bytes
     if (n > 0 && (static_cast<unsigned char>(description[n - 1]) & 0x80)) --n;               // and its first byte
-    const char *space = static_cast<const char *>(memrchr(description, ' ', n));
-    if (space && space - description > 24) n = space - description;
+    size_t space = n;  // the last space before n (memrchr is glibc's alone)
+    while (space > 0 && description[space - 1] != ' ') --space;
+    if (space > 0 && space - 1 > 24) n = space - 1;
     snprintf(description + n, sizeof description - n, "...");
   }
   snprintf(zone, sizeof zone, "%s", known(a["zone"] | "") ? (a["zone"] | "") : "");
@@ -453,9 +456,10 @@ class WarningList {
   Entry entries_[Warnings::MAX];
 };
 
-// Without a warning: a green shield, as all is well; a grey one while no sensor is chosen.
-static void paint_quiet(lv_obj_t *circle, lv_obj_t *icon, bool chosen, bool sign = false, bool on_page = false) {
-  if (chosen) {
+// Without a warning: a green shield, as all is well; a grey one while no sensor is chosen or it has no data, so a
+// sensor that is away never looks like a quiet day.
+static void paint_quiet(lv_obj_t *circle, lv_obj_t *icon, Source source, bool sign = false, bool on_page = false) {
+  if (source == Source::OK) {
     if (sign) paint_sign(circle, icon, ICON_SHIELD, Tone::GOOD, theme::TRACK);
     else paint_mark(circle, icon, ICON_SHIELD, Tone::GOOD, theme::TRACK, on_page);
     return;
@@ -464,6 +468,11 @@ static void paint_quiet(lv_obj_t *circle, lv_obj_t *icon, bool chosen, bool sign
   set_bg_opa(circle, LV_OPA_60);
   ui::set_text(icon, ui::icon(ICON_SHIELD));
   ui::set_color(icon, theme::MUTED);
+}
+
+// The words beside the shield: "No warnings" only when the sensor said so.
+static const char *quiet_key(Source source) {
+  return source == Source::OK ? "none" : source == Source::NO_DATA ? "no_data" : "choose";
 }
 
 // ---- The warnings tile --------------------------------------------------------------------------------------------
@@ -516,9 +525,9 @@ class WarningsTile : public tessera::Tile {
       if (big_) list_.paint(plugin_, ws, 0, 0, width_, height_, now);
       ui::set_card_color(tessera::CardColor::NONE);
       show(circle_, true);
-      paint_quiet(circle_, icon_, ws.chosen);
+      paint_quiet(circle_, icon_, ws.source);
       ui::set_text(title_, name_);
-      ui::set_text(sub_, plugin_->text(ws.chosen ? "none" : "choose"));
+      ui::set_text(sub_, plugin_->text(quiet_key(ws.source)));
       ui::set_color(title_, theme::INK);
       ui::set_color(sub_, theme::MUTED);
       return;
@@ -627,8 +636,8 @@ class WarningsCard : public tessera::Card {
     show(note_, quiet);
     list_.paint(plugin_, ws, 0, 0, width_, room, now);
     if (!quiet) return;
-    paint_quiet(circle_, icon_, ws.chosen, false, true);
-    ui::set_text(note_, plugin_->text(ws.chosen ? "none" : "choose"));
+    paint_quiet(circle_, icon_, ws.source, false, true);
+    ui::set_text(note_, plugin_->text(quiet_key(ws.source)));
     const int y = std::max(0, (room - dia_ - ui::px(10) - note_h_) / 2);
     place(circle_, (width_ - dia_) / 2, y, dia_, dia_);
     place(note_, 0, y + dia_ + ui::px(10), width_, note_h_);
@@ -694,8 +703,8 @@ class WarningSaver : public tessera::Saver {
     ws.drop_ended(now);
     if (ws.count == 0) {
       // The app goes on to the next step soon; until then the shield, quietly.
-      paint_quiet(circle_, icon_, ws.chosen, true);
-      ui::set_text(title_, plugin_->text("none"));
+      paint_quiet(circle_, icon_, ws.source, true);
+      ui::set_text(title_, plugin_->text(quiet_key(ws.source)));
       ui::set_text(when_, "");
       ui::set_text(text_, "");
       return;
@@ -791,29 +800,38 @@ class RainTile : public tessera::Tile {
   void on_state(JsonObjectConst data) override { have_entity_ = !data["state"].isNull(); }
 
   void on_tick(uint32_t now) override {
-    const Forecast &f = plugin_->forecast(entity_, now);
+    bool full = false;
+    const Forecast &f = plugin_->forecast(entity_, now, full);
     ui::set_text(title_, name_);
-    // The hours from the one under way: the forecast's first hour may lie a little behind.
+    // The hours from the one under way: the forecast's first hour may lie a little behind, or far behind when asking
+    // again has failed for a while.
     const int offset = f.ok && now > f.start ? static_cast<int>((now - f.start) / HOUR) : 0;
+    // The hours of the chart the forecast has: an hour it lacks is not a dry one.
+    known_ = f.ok ? std::max(0, std::min(hours_, f.count - offset)) : 0;
     int first_wet = -1, best = -1;
     float total = 0.0f;
-    for (int i = 0; i < hours_; ++i) {
+    for (int i = 0; i < known_; ++i) {
       const int k = offset + i;
-      if (!f.ok || k >= f.count) break;
       total += f.rain[k];
       best = std::max(best, static_cast<int>(f.chance[k]));
       if (first_wet < 0 && (f.rain[k] >= WET_MM || f.chance[k] >= WET_CHANCE)) first_wet = i;
     }
     std::string line, brief;
     if (!have_entity_ || !entity_[0]) line = plugin_->text("choose_weather");
+    else if (full) line = plugin_->text("too_many");
     else if (!f.ok) line = plugin_->text(f.failed ? "failed" : "asking");
-    else if (first_wet == 0) line = plugin_->text("rain_now");
+    else if (known_ == 0) {
+      // Every hour of the forecast lies behind: nothing to say about the coming ones.
+      line = plugin_->text("stale");
+      brief = plugin_->text("stale_brief");
+    } else if (first_wet == 0) line = plugin_->text("rain_now");
     else if (first_wet > 0) {
       const std::string at = tessera::clock_text(f.start + (offset + first_wet) * HOUR);
       line = tessera::fill(plugin_->text("rain_from"), "time", at);
       brief = at;  // a narrow tile: the time alone, under the rain's icon and name
     } else {
-      line = tessera::format(plugin_->text("dry"), hours_);
+      // Dry only as far as the forecast reaches: "No rain in 4 h" when it has four of twelve hours left.
+      line = tessera::format(plugin_->text("dry"), known_);
       brief = plugin_->text("dry_brief");
     }
     std::string with_mm;
@@ -831,8 +849,8 @@ class RainTile : public tessera::Tile {
     ui::set_text(line_, first_fitting({with_mm, line, brief}, Font::BODY_LARGE, line_w_));
     ui::set_text(chance_, best >= 0 ? tessera::format(plugin_->text("chance"), best) : std::string());
     wet_ = first_wet >= 0 && first_wet < 3;
-    const float now_mm = f.ok && offset < f.count ? f.rain[offset] : 0.0f;
-    ui::set_text(icon_, ui::icon(!f.ok ? ICON_CLOUDY : now_mm >= 2.5f ? ICON_POURING : first_wet >= 0 ? ICON_RAINY : ICON_CLOUDY));
+    const float now_mm = known_ > 0 ? f.rain[offset] : 0.0f;
+    ui::set_text(icon_, ui::icon(known_ == 0 ? ICON_CLOUDY : now_mm >= 2.5f ? ICON_POURING : first_wet >= 0 ? ICON_RAINY : ICON_CLOUDY));
     paint_colors();
     if (chart_) paint_chart(f, offset);
   }
@@ -858,7 +876,7 @@ class RainTile : public tessera::Tile {
     const int room = chart_h_ - ui::px(2);
     for (int i = 0; i < hours_; ++i) {
       const int k = offset + i;
-      const bool known_hour = f.ok && k < f.count;
+      const bool known_hour = i < known_;
       const float mm = known_hour ? f.rain[k] : 0.0f;
       const int pct = known_hour ? std::max(0, static_cast<int>(f.chance[k])) : 0;
       const int x = chart_x_ + i * (bar_w_ + bar_gap_);
@@ -871,6 +889,13 @@ class RainTile : public tessera::Tile {
       place(bar_[i], x, chart_y_ + room - h, bar_w_, std::max(1, h));
       ui::set_fill(bar_[i], Tone::NORMAL, mm >= 10.0f ? theme::MARK_PURPLE : theme::ACCENT);
     }
+    // The base line under the hours the forecast has only, so the hours it lacks show as missing, not as dry.
+    const int base_w = known_ > 0 ? chart_x_ + known_ * (bar_w_ + bar_gap_) - bar_gap_ : 0;
+    set_opa(base_, base_w > 0 ? LV_OPA_COVER : LV_OPA_TRANSP);
+    if (base_w != base_w_) {
+      base_w_ = base_w;
+      place(base_, 0, chart_y_ + chart_h_ - ui::px(2), known_ >= hours_ ? width_ : std::max(1, base_w), ui::px(2));
+    }
     // The hours under the chart: the first, the middle and the last.
     for (int k = 0; k < (ticks_ ? 3 : 0); ++k) {
       const int hour = k == 0 ? 0 : k == 1 ? hours_ / 2 : hours_ - 1;
@@ -882,6 +907,7 @@ class RainTile : public tessera::Tile {
   char name_[48]{}, entity_[64]{};
   int width_ = 0, height_ = 0, hours_ = 12, title_h_ = 0, line_h_ = 0, body_h_ = 0, gap_ = 0, top_ = 0, dia_ = 0;
   int text_x_ = 0, line_w_ = 0, chance_w_ = 0, chart_h_ = 0, chart_x_ = 0, chart_y_ = 0, bar_w_ = 0, bar_gap_ = 0;
+  int known_ = 0, base_w_ = -1;
   bool chart_ = false, ticks_ = false, wet_ = false, have_entity_ = false;
   lv_obj_t *circle_{}, *icon_{}, *title_{}, *chance_{}, *line_{}, *base_{};
   lv_obj_t *shade_[MAX_BARS]{}, *bar_[MAX_BARS]{}, *tick_[3]{};
@@ -889,15 +915,24 @@ class RainTile : public tessera::Tile {
 
 // ---- The plugin ---------------------------------------------------------------------------------------------------
 
-const Forecast &Aemet::forecast(const char *entity, uint32_t now) {
+const Forecast &Aemet::forecast(const char *entity, uint32_t now, bool &full) {
+  full = false;
   if (!entity || !*entity) return none_;
   int slot = -1;
   for (int i = 0; i < SLOTS; ++i)
     if (strcmp(forecasts_[i].entity, entity) == 0) slot = i;
   if (slot < 0) {
-    slot = 0;
-    for (int i = 1; i < SLOTS; ++i)
-      if (used_[i] < used_[slot]) slot = i;
+    // An empty slot, else the one used longest ago, but never one a tile on the glass still reads: taking that would
+    // make the two tiles take it from each other every second, each time asking Home Assistant again.
+    for (int i = 0; i < SLOTS; ++i) {
+      const bool in_use = forecasts_[i].entity[0] && now && used_[i] <= now && now - used_[i] < IN_USE_S;
+      if (in_use) continue;
+      if (slot < 0 || !forecasts_[i].entity[0] || (forecasts_[slot].entity[0] && used_[i] < used_[slot])) slot = i;
+    }
+    if (slot < 0) {
+      full = true;
+      return none_;
+    }
     forecasts_[slot] = Forecast{};
     snprintf(forecasts_[slot].entity, sizeof forecasts_[slot].entity, "%s", entity);
   }

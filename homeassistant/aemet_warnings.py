@@ -88,7 +88,12 @@ def main():
         for member in tar.getmembers():
             if not member.isfile():
                 continue
-            root = ET.fromstring(tar.extractfile(member).read())
+            # One malformed file costs only its own warning: the others still come.
+            try:
+                root = ET.fromstring(tar.extractfile(member).read())
+            except (ET.ParseError, OSError, tarfile.TarError) as e:
+                print(f"skipped {member.name}: {e}", file=sys.stderr)
+                continue
             infos = root.findall("c:info", NS)
             info = next((i for i in infos if i.findtext("c:language", "", NS).startswith(lang)), infos[0] if infos else None)
             if info is None:
@@ -96,10 +101,17 @@ def main():
             level = LEVELS.get(param(info, "AEMET-Meteoalerta nivel").lower(), 0)
             code = info.findtext("c:eventCode/c:value", "", NS).split(";")[0]  # "VI;Vientos"
             for area in info.findall("c:area", NS):
-                polygons = [p.text for p in area.findall("c:polygon", NS) if p.text]
-                if any(inside(lat, lon, p) for p in polygons):
-                    zone = zone or area.findtext("c:areaDesc", "", NS)
-                elif not (code == "CO" and min(distance_km(lat, lon, p) for p in polygons) <= coast_km):
+                # An area without a polygon, or with one that does not read, is skipped alone.
+                try:
+                    polygons = [p.text for p in area.findall("c:polygon", NS) if p.text and p.text.strip()]
+                    if not polygons:
+                        continue
+                    if any(inside(lat, lon, p) for p in polygons):
+                        zone = zone or area.findtext("c:areaDesc", "", NS)
+                    elif not (code == "CO" and min(distance_km(lat, lon, p) for p in polygons) <= coast_km):
+                        continue
+                except (ValueError, ZeroDivisionError) as e:
+                    print(f"skipped an area of {member.name}: {e}", file=sys.stderr)
                     continue
                 if level == 0 and not show_all:
                     continue

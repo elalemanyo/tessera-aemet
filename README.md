@@ -98,7 +98,12 @@ The [MeteoAlarm](https://www.home-assistant.io/integrations/meteoalarm/) integra
 - A warning disappears from the tile on its own once its end has passed, even before the sensor updates.
 - Times are the screen's own time zone.
 - Tessera sends a screen at most 48 bytes of a text, so a longer description ends in "...".
-- Two rain tiles may show two different weather entities; a third entity takes turns with them.
+- Up to four rain tiles on one page may show four different weather entities. A fifth says "Too many rain tiles"
+  instead of asking Home Assistant again and again.
+- An hour the forecast does not have never counts as dry: a forecast with four hours left says "No rain in 4 h", and
+  one whose hours have all passed (Home Assistant has not answered for a while) says "Forecast out of date".
+- While the warnings sensor is unavailable or unknown (the script failed, Home Assistant restarts) the tile, the card
+  and the screensaver say "No data from the sensor" with a grey shield, never "No warnings".
 
 ## Credits
 

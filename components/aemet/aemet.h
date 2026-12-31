@@ -16,13 +16,17 @@ struct Warning {
   uint32_t from = 0, to = 0;
 };
 
+// What the warnings entity says about itself: nothing chosen, a state that says nothing (unavailable, unknown: the
+// script failed, Home Assistant restarts), or a state to read. Only the last may ever say "No warnings".
+enum class Source : uint8_t { NONE, NO_DATA, OK };
+
 // The warnings of a warnings entity, read from what the app sends a tile or the screensaver (the manifest's attributes
 // and fields): the README's sensor with its list `warnings`, or MeteoAlarm's binary sensor with one warning.
 struct Warnings {
   static constexpr int MAX = 3;
   Warning list[MAX];
   int count = 0;               // in force or to come, the strongest first
-  bool chosen = false;         // the entity sends a state at all
+  Source source = Source::NONE;
   char description[52]{};      // the words of the strongest warning, as the attribute holds them (cut at 48 bytes)
   char zone[52]{};             // where it holds
 
@@ -51,15 +55,16 @@ class Aemet : public Component, public tessera::Plugin {
   void on_message(JsonObjectConst message) override;
 
   // The forecast of a weather entity: asked again when it is older than half an hour, after a failure a little sooner.
-  // Kept for two entities, so two rain tiles of different places do not ask each other's away.
-  const Forecast &forecast(const char *entity, uint32_t now);
+  // Kept for four entities. A slot a tile read within the last seconds is never given to another entity, so tiles on
+  // one page never push each other out (and so never ask again and again); `full` says an entity found no slot.
+  const Forecast &forecast(const char *entity, uint32_t now, bool &full);
 
   // The warnings the tile last read, for the card it opens.
   Warnings shown;
 
  protected:
-  // Two weather entities at a time (two rain tiles of different places); a third takes the slot used longest ago.
-  static constexpr int SLOTS = 2;
+  static constexpr int SLOTS = 4;
+  static constexpr uint32_t IN_USE_S = 10;  // a tile on the glass reads its slot every second
   Forecast forecasts_[SLOTS];
   uint32_t used_[SLOTS]{};
   Forecast none_;

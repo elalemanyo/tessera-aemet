@@ -13,6 +13,10 @@ tiles:
     name: Amarillo
     entity: sensor.aemet_yellow
     sizes: [2x1, 1x1]
+  - tile: warnings
+    name: Sin datos
+    entity: sensor.aemet_away
+    sizes: [2x1]
 
 states:
   sensor.aemet_warnings:
@@ -43,6 +47,9 @@ states:
       description: Rachas máximas de 90 km/h en zonas altas.
       onset: "{now+3h}"
       expires: "{now+15h}"
+  sensor.aemet_away:
+    state: unavailable
+    attributes: { friendly_name: Avisos AEMET }
   sensor.aemet_calm:
     state: none
     attributes: { friendly_name: Avisos AEMET, warnings: [] }

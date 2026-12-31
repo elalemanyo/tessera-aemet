@@ -6,6 +6,7 @@
     "warnings": "Warnings",
     "none": "No warnings",
     "choose": "Choose a warnings sensor",
+    "no_data": "No data from the sensor",
     "level_1": "Yellow",
     "level_2": "Orange",
     "level_3": "Red",
@@ -37,6 +38,9 @@
     "choose_weather": "Choose a weather entity",
     "asking": "Asking for the forecast",
     "failed": "No forecast",
+    "stale": "Forecast out of date",
+    "stale_brief": "Out of date",
+    "too_many": "Too many rain tiles",
     "decimal": "."
   },
   "app": {

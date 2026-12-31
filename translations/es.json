@@ -6,6 +6,7 @@
     "warnings": "Avisos",
     "none": "Sin avisos",
     "choose": "Elige un sensor de avisos",
+    "no_data": "Sin datos del sensor",
     "level_1": "Amarillo",
     "level_2": "Naranja",
     "level_3": "Rojo",
@@ -37,6 +38,9 @@
     "choose_weather": "Elige una entidad del tiempo",
     "asking": "Pidiendo la previsión",
     "failed": "Sin previsión",
+    "stale": "Previsión caducada",
+    "stale_brief": "Caducada",
+    "too_many": "Demasiados mosaicos de lluvia",
     "decimal": ","
   },
   "app": {

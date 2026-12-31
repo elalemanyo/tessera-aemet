@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1
+- A warnings sensor that is unavailable or unknown now shows "No data from the sensor" with a grey shield, on the
+  tile, the card and the screensaver, instead of "No warnings".
+- Up to four rain tiles of different weather entities on one page; they no longer push each other out and ask Home
+  Assistant for the forecast again and again.
+- The rain tile counts only the hours the forecast has: "No rain in 4 h" when four are left, "Forecast out of date"
+  when none are, and the chart's base line stops where the forecast does.
+- The warnings script skips a malformed file or an area without a polygon instead of stopping.
+
 ## 0.2.0
 - The warnings sensor comes with the plugin: `homeassistant/aemet_warnings.py` and the README's few lines of YAML make
   it from AEMET's public feed, no key needed. Home Assistant's MeteoAlarm sensor works as well.
